@@ -1,13 +1,28 @@
 @echo off
 setlocal EnableDelayedExpansion
-title Android System App Remover & Debloater v2.0
+set "VERSION=2.1"
+title Android System App Remover ^& Debloater v%VERSION%
 color 0B
 
 :: ============================================================================
-:: Android System App Remover & Debloater v2.0
+:: Android System App Remover & Debloater
 :: All-in-One Automated & Interactive Debloater for Windows
 :: Auto-Installs ADB • Auto-Detects Phone Brand • Safe & Reversible
 :: ============================================================================
+
+:: Open the desktop window unless --cli is given. If that fails, use the terminal menu below.
+set "APP_DIR=%USERPROFILE%\.android-app-remover"
+if /i not "%~1"=="--cli" (
+    echo Opening the app window...
+    if not exist "%APP_DIR%" mkdir "%APP_DIR%"
+    powershell -NoProfile -Command "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; [Net.ServicePointManager]::SecurityProtocol='Tls12'; Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/intelQong/Android_System_App_Remover/releases/latest/download/AndroidAppRemover-Windows.exe' -OutFile (Join-Path $env:APP_DIR 'new.exe')" >nul 2>&1 && move /y "%APP_DIR%\new.exe" "%APP_DIR%\AndroidAppRemover.exe" >nul 2>&1
+    if exist "%APP_DIR%\AndroidAppRemover.exe" (
+        start "" "%APP_DIR%\AndroidAppRemover.exe"
+        exit /b 0
+    )
+    echo The app window can't open here, so using the terminal version.
+    timeout /t 2 >nul
+)
 
 :CHECK_ADB
 cls
@@ -43,7 +58,7 @@ if %errorlevel% neq 0 (
 :DEVICE_DETECTION
 cls
 echo ================================================================================
-echo           📱  ANDROID SYSTEM APP REMOVER & DEBLOATER (v2.0)
+echo           📱  ANDROID SYSTEM APP REMOVER & DEBLOATER (v%VERSION%)
 echo               Safe • No Root Required • Fully Reversible
 echo ================================================================================
 echo.
@@ -101,7 +116,7 @@ echo %DEVICE_BRAND% %DEVICE_MANUF% | findstr /i "motorola lenovo" >nul && set "T
 :MAIN_MENU
 cls
 echo ================================================================================
-echo           📱  ANDROID SYSTEM APP REMOVER & DEBLOATER (v2.0)
+echo           📱  ANDROID SYSTEM APP REMOVER & DEBLOATER (v%VERSION%)
 echo ================================================================================
 echo  Device: %DEVICE_BRAND% %DEVICE_MODEL% (Android %DEVICE_ANDR_VER%)
 echo  Serial: %DEVICE_SERIAL% ^| Auto-Detected Profile: %TARGET_PROFILE%

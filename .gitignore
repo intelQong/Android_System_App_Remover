@@ -1,3 +1,7 @@
 platform-tools/
 platform-tools.zip
 __pycache__/
+build/
+version.txt
+dist/
+*.spec

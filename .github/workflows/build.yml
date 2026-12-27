@@ -1,0 +1,121 @@
+name: Build desktop apps
+
+# Pull requests build and test the apps. Every change merged into main also publishes a release,
+# numbered from VERSION in remover.sh plus an automatic third number: v2.1.0, v2.1.1, ...
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+
+# One release at a time, so two quick merges can't pick the same number.
+concurrency:
+  group: build-${{ github.ref }}
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      number: ${{ steps.next.outputs.number }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: next
+        run: |
+          base=$(sed -n 's/^VERSION="\([0-9.]*\)"$/\1/p' remover.sh)
+          last=$(git ls-remote --tags --refs origin "v$base.*" | sed 's/.*\.//' | sort -n | tail -1)
+          echo "number=$base.$((${last:--1} + 1))" | tee -a "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2022, name: Windows }
+          - { os: macos-15, name: macOS-AppleSilicon }
+          - { os: macos-15-intel, name: macOS-Intel }
+          # Oldest Ubuntu available, so the app also runs on older Linux systems.
+          - { os: ubuntu-22.04, name: Linux-x86_64 }
+          - { os: ubuntu-22.04-arm, name: Linux-arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      APP: AndroidAppRemover
+      OUT: AndroidAppRemover-${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python test_remover_gui.py
+      - run: pip install pyinstaller==6.22.3 certifi
+
+      - name: Build
+        run: >
+          echo "${{ needs.version.outputs.number }}" > version.txt &&
+          pyinstaller --noconfirm --windowed --name "$APP"
+          ${{ runner.os != 'macOS' && '--onefile' || '' }}
+          --hidden-import certifi --add-data "remover.sh:." --add-data "version.txt:." remover_gui.py
+
+      - name: Package and test (Windows)
+        if: runner.os == 'Windows'
+        timeout-minutes: 3
+        run: |
+          mv "dist/$APP.exe" "$OUT.exe"
+          "./$OUT.exe" --self-test
+          # The launcher must open the app (this copy is used if there is no release yet).
+          mkdir -p "$USERPROFILE/.android-app-remover"
+          cp "$OUT.exe" "$USERPROFILE/.android-app-remover/$APP.exe"
+          cmd //c remover.bat
+          sleep 5
+          tasklist | grep "$APP"
+
+      - name: Package and test (macOS)
+        if: runner.os == 'macOS'
+        timeout-minutes: 3
+        run: |
+          "dist/$APP.app/Contents/MacOS/$APP" --self-test
+          ditto -c -k --keepParent "dist/$APP.app" "$OUT.zip"
+          # The launcher must open the app (this copy is used if there is no release yet).
+          mkdir -p ~/.android-app-remover
+          cp -R "dist/$APP.app" ~/.android-app-remover/
+          /bin/bash < remover.sh
+          sleep 5
+          pgrep -f "$APP.app"
+
+      - name: Package and test (Linux)
+        if: runner.os == 'Linux'
+        timeout-minutes: 3
+        run: |
+          xvfb-run -a "dist/$APP" --self-test
+          tar -czf "$OUT.tar.gz" -C dist "$APP"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.OUT }}
+          path: ${{ env.OUT }}.*
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push'
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - run: gh release create "v${{ needs.version.outputs.number }}" dist/* --target "$GITHUB_SHA" --title "v${{ needs.version.outputs.number }}" --notes-file .github/release-notes.md --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

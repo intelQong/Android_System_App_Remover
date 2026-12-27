@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # ==============================================================================
-# Android System App Remover & Debloater v2.0
+# Android System App Remover & Debloater
 # Interactive CLI tool to safely remove bloatware, telemetry, and OEM apps.
 # Supports Linux and macOS with automatic ADB setup, auto-device detection,
 # live uninstallation progress with friendly app names, and restore tools.
@@ -10,8 +10,13 @@
 # Exit on unexpected errors in critical subshells, but keep interactive shell alive
 set -o pipefail
 
-# Ensure stdin is attached to terminal for curl | bash execution
-exec < /dev/tty 2>/dev/null || true
+# Main version. Releases add an automatic third number (2.1.0, 2.1.1, ...).
+# When changing it, change remover.bat too.
+VERSION="2.1"
+
+# Empty when piped into bash. Must be read here: inside a function bash reports a made-up name,
+# which would make open_gui run files from the user's current folder.
+SCRIPT_FILE="${BASH_SOURCE[0]}"
 
 # ------------------------------------------------------------------------------
 # Terminal Color Codes
@@ -67,7 +72,7 @@ print_banner() {
     clear 2>/dev/null || true
     echo -e "${C_CYAN}${C_BOLD}"
     echo "================================================================================"
-    echo "         📱  ANDROID SYSTEM APP REMOVER & DEBLOATER (v2.0)"
+    echo "         📱  ANDROID SYSTEM APP REMOVER & DEBLOATER (v$VERSION)"
     echo "               Safe • No Root Required • Fully Reversible"
     echo "================================================================================"
     echo -e "${C_RESET}"
@@ -1000,5 +1005,67 @@ main_menu() {
     done
 }
 
-# Run the interactive dashboard
-main_menu
+# ------------------------------------------------------------------------------
+# Desktop window (default). Returns 1 if it can't be opened here.
+# Must stay compatible with bash 3.2, the version macOS ships.
+# ------------------------------------------------------------------------------
+open_gui() {
+    local here="" build file app tmp
+    local dir="$HOME/.android-app-remover"
+    local url="https://github.com/intelQong/Android_System_App_Remover/releases/latest/download"
+
+    case "$(uname -s)-$(uname -m)" in
+        Linux-x86_64)               build="Linux-x86_64" ;;
+        Linux-aarch64|Linux-arm64)  build="Linux-arm64" ;;
+        Darwin-arm64)               build="macOS-AppleSilicon" ;;
+        Darwin-x86_64)              build="macOS-Intel" ;;
+        *) return 1 ;;
+    esac
+
+    if [[ "$build" == Linux* ]]; then
+        [[ -n "$DISPLAY" ]] || return 1
+        file="AndroidAppRemover-$build.tar.gz"
+        app="AndroidAppRemover"
+        # In a cloned repo, use its own copy when Python has Tk.
+        [[ -f "$SCRIPT_FILE" ]] && here="$(cd "$(dirname "$SCRIPT_FILE")" && pwd)"
+        if [[ -n "$here" && -f "$here/remover_gui.py" ]] && python3 -I -c "import tkinter" 2>/dev/null; then
+            nohup python3 "$here/remover_gui.py" >/dev/null 2>&1 &
+            return 0
+        fi
+    else
+        [[ -z "$SSH_CONNECTION" ]] || return 1
+        file="AndroidAppRemover-$build.zip"
+        app="AndroidAppRemover.app"
+    fi
+
+    echo "Opening the app window..."
+    mkdir -p "$dir" && tmp="$(mktemp -d "$dir/new.XXXXXX")" || return 1
+    if { curl -fsSL "$url/$file" -o "$tmp/$file" || wget -qO "$tmp/$file" "$url/$file"; } 2>/dev/null &&
+        if [[ "$file" == *.zip ]]; then ditto -x -k "$tmp/$file" "$tmp"; else tar -xzf "$tmp/$file" -C "$tmp"; fi &&
+        [[ -e "$tmp/$app" ]]; then
+        rm -rf "${dir:?}/$app"
+        mv "$tmp/$app" "$dir/$app"
+    fi
+    rm -rf "$tmp"
+
+    # If the download failed, a copy from an earlier run still works.
+    if [[ "$app" == *.app ]]; then
+        [[ -d "$dir/$app" ]] && open "$dir/$app"
+    else
+        "$dir/$app" --self-test >/dev/null 2>&1 || return 1
+        nohup "$dir/$app" >/dev/null 2>&1 &
+    fi
+}
+
+# Under "curl | bash" the script itself arrives on stdin. The braces make bash read all of it
+# before running this block, so stdin can then be switched to the keyboard for the menus.
+{
+    if [[ "$1" != "--cli" ]]; then
+        open_gui && exit 0
+        echo "The app window can't open here, so using the terminal version."
+        sleep 2
+    fi
+    { exec < /dev/tty; } 2>/dev/null || true
+    main_menu
+    exit
+}

@@ -8,6 +8,7 @@ import platform
 import queue
 import re
 import shutil
+import ssl
 import subprocess
 import sys
 import threading
@@ -23,6 +24,17 @@ except ImportError:
 
 HERE = Path(__file__).resolve().parent
 WINDOWS = os.name == "nt"
+FROZEN = getattr(sys, "frozen", False)  # running as the packaged app (see .github/workflows)
+# The packaged app unpacks to a temporary folder, so its ADB download has to live elsewhere.
+TOOLS = Path.home() / ".android-app-remover" if FROZEN else HERE
+# Apps opened from Finder don't get the shell's PATH, so look where Homebrew puts adb too.
+ADB_DIRS = os.environ.get("PATH", os.defpath).split(os.pathsep) + (
+    ["/opt/homebrew/bin", "/usr/local/bin"] if sys.platform == "darwin" else [])
+ADB_ENV = dict(os.environ)
+if FROZEN and sys.platform == "linux":  # don't make the system's adb load our bundled libraries
+    ADB_ENV.pop("LD_LIBRARY_PATH", None)
+    if "LD_LIBRARY_PATH_ORIG" in os.environ:
+        ADB_ENV["LD_LIBRARY_PATH"] = os.environ["LD_LIBRARY_PATH_ORIG"]
 ADB_PAGE = "https://developer.android.com/studio/releases/platform-tools"
 
 # Search shows every installed package, so never offer the ones a phone can't run without.
@@ -39,7 +51,8 @@ USB_HELP = """1. On the phone, open Settings > About phone.
 5. Xiaomi / Redmi / POCO: also turn on "USB debugging (Security settings)" and "Install via USB".
 6. Connect the USB cable, choose File transfer, and tap Allow on the phone.
 
-Then click Rescan. See edo.md for steps for each brand."""
+Then click Rescan. Steps for each brand:
+https://github.com/intelQong/Android_System_App_Remover/blob/main/edo.md"""
 
 
 # ---------------------------------------------------------------- app lists
@@ -66,6 +79,15 @@ def load_catalog(script=HERE / "remover.sh"):
     return {name: {**apps, **common} for name, apps in profiles.items()}, brands
 
 
+def load_version(folder=HERE):
+    """Full release number in the packaged app (2.1.3), else the main version (2.1)."""
+    stamped = folder / "version.txt"  # written by .github/workflows/build.yml
+    if stamped.exists():
+        return stamped.read_text().strip()
+    return re.search(r'^VERSION="([\d.]+)"', (folder / "remover.sh").read_text(encoding="utf-8"),
+                     re.M)[1]
+
+
 def detect_profile(brand, brands):
     return next((p for rx, p in brands if re.search(rx, brand.lower())), "generic")
 
@@ -73,29 +95,44 @@ def detect_profile(brand, brands):
 # ---------------------------------------------------------------- adb
 
 def find_adb():
-    local = HERE / "platform-tools" / ("adb.exe" if WINDOWS else "adb")
-    return shutil.which("adb") or (str(local) if local.exists() else None)
+    # Not shutil.which: on Windows it can pick an adb lying in the current folder. Skipping
+    # relative and empty PATH entries avoids the same problem everywhere.
+    name = "adb.exe" if WINDOWS else "adb"
+    for folder in [*ADB_DIRS, str(TOOLS / "platform-tools")]:
+        path = os.path.join(folder, name)
+        if os.path.isabs(folder) and os.path.isfile(path) and os.access(path, os.X_OK):
+            return path
+    return None
+
+
+def ssl_context():
+    if FROZEN:  # the build machine's certificate paths don't exist on the user's computer
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    return ssl.create_default_context()
 
 
 def install_adb():
-    """Download Google's platform-tools next to this script (no admin rights needed)."""
+    """Download Google's platform-tools into TOOLS (no admin rights needed)."""
     system = {"Windows": "windows", "Darwin": "darwin", "Linux": "linux"}.get(platform.system())
     if not system or (system == "linux" and platform.machine() not in ("x86_64", "AMD64")):
         raise RuntimeError("Google has no ADB download for this computer. "
                            "Install 'adb' or 'android-tools' with your package manager.")
-    archive = HERE / "platform-tools.zip"
+    TOOLS.mkdir(exist_ok=True)
+    archive = TOOLS / "platform-tools.zip"
     url = f"https://dl.google.com/android/repository/platform-tools-latest-{system}.zip"
     try:
-        with urllib.request.urlopen(url, timeout=60) as src, open(archive, "wb") as dst:
+        with urllib.request.urlopen(url, timeout=60, context=ssl_context()) as src, \
+                open(archive, "wb") as dst:
             shutil.copyfileobj(src, dst)
         with zipfile.ZipFile(archive) as z:
-            z.extractall(HERE)
+            z.extractall(TOOLS)
     except OSError as e:
         raise RuntimeError(f"Could not download ADB: {e}\n\nInstall it manually from {ADB_PAGE}")
     finally:
         archive.unlink(missing_ok=True)
     if not WINDOWS:
-        (HERE / "platform-tools" / "adb").chmod(0o755)  # zipfile drops the executable bit
+        (TOOLS / "platform-tools" / "adb").chmod(0o755)  # zipfile drops the executable bit
 
 
 def run_adb(*args, serial=None, timeout=60):
@@ -108,7 +145,7 @@ def run_adb(*args, serial=None, timeout=60):
         p = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                            stderr=subprocess.STDOUT, timeout=timeout,
                            encoding="utf-8", errors="replace",
-                           creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0)
+                           env=ADB_ENV, creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0)
     except subprocess.TimeoutExpired:
         return False, "the phone did not answer in time"
     return p.returncode == 0, p.stdout.strip()
@@ -119,7 +156,7 @@ def list_devices():
     # Start the server without pipes: it would inherit them and block run_adb on Windows.
     subprocess.run([find_adb(), "start-server"], stdin=subprocess.DEVNULL,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60,
-                   creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0)
+                   env=ADB_ENV, creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0)
     ok, out = run_adb("devices")
     if not ok:
         raise RuntimeError(out)
@@ -179,7 +216,7 @@ class App:
         self.busy = False
         self.events = queue.Queue()  # callables from the worker thread, run on the Tk thread
 
-        root.title("Android System App Remover")
+        root.title(f"Android System App Remover v{load_version()}")
         root.geometry("860x620")
         root.minsize(680, 420)
         if root.tk.call("tk", "windowingsystem") == "x11":
@@ -308,11 +345,8 @@ class App:
 
     def rescan(self, note=""):
         if not find_adb():
-            if messagebox.askyesno("ADB is needed", "This tool needs ADB (Google's Android platform "
-                                   "tools) to talk to your phone.\n\nDownload it from Google now?"):
-                self.start("Downloading ADB…", install_adb, lambda _: self.rescan())
-            else:
-                self.status.set("ADB is not installed. Click Rescan to install it.")
+            self.start("Getting ADB (Google's phone connection tool)…", install_adb,
+                       lambda _: self.rescan())
             return
         wanted = self.device.get()
 
@@ -526,6 +560,10 @@ def main():
                              f"Keep remover.sh in the same folder as this file.\n\n{e}")
         sys.exit(1)
     App(root, profiles, brands)
+    if "--self-test" in sys.argv:  # used by the build to prove the packaged app starts
+        root.update_idletasks()
+        ssl_context()
+        return
     root.mainloop()
 
 
