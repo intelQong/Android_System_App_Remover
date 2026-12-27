@@ -14,6 +14,10 @@ set -o pipefail
 # When changing it, change remover.bat too.
 VERSION="2.1"
 
+# Empty when piped into bash. Must be read here: inside a function bash reports a made-up name,
+# which would make open_gui run files from the user's current folder.
+SCRIPT_FILE="${BASH_SOURCE[0]}"
+
 # ------------------------------------------------------------------------------
 # Terminal Color Codes
 # ------------------------------------------------------------------------------
@@ -1023,8 +1027,8 @@ open_gui() {
         file="AndroidAppRemover-$build.tar.gz"
         app="AndroidAppRemover"
         # In a cloned repo, use its own copy when Python has Tk.
-        [[ -n "${BASH_SOURCE[0]}" ]] && here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-        if [[ -n "$here" && -f "$here/remover_gui.py" ]] && python3 -c "import tkinter" 2>/dev/null; then
+        [[ -f "$SCRIPT_FILE" ]] && here="$(cd "$(dirname "$SCRIPT_FILE")" && pwd)"
+        if [[ -n "$here" && -f "$here/remover_gui.py" ]] && python3 -I -c "import tkinter" 2>/dev/null; then
             nohup python3 "$here/remover_gui.py" >/dev/null 2>&1 &
             return 0
         fi

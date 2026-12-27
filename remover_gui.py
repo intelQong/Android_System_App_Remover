@@ -28,7 +28,12 @@ FROZEN = getattr(sys, "frozen", False)  # running as the packaged app (see .gith
 # The packaged app unpacks to a temporary folder, so its ADB download has to live elsewhere.
 TOOLS = Path.home() / ".android-app-remover" if FROZEN else HERE
 # Apps opened from Finder don't get the shell's PATH, so look where Homebrew puts adb too.
-ADB_PATH = os.pathsep.join([os.environ.get("PATH", ""), "/opt/homebrew/bin", "/usr/local/bin"])
+# Empty entries mean "current folder", so drop them: never run an adb that happens to lie there.
+ADB_PATH = os.pathsep.join(
+    [p for p in os.environ.get("PATH", os.defpath).split(os.pathsep) if p]
+    + (["/opt/homebrew/bin", "/usr/local/bin"] if sys.platform == "darwin" else []))
+if WINDOWS:  # Windows searches the current folder first unless this is set
+    os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
 ADB_ENV = dict(os.environ)
 if FROZEN and sys.platform == "linux":  # don't make the system's adb load our bundled libraries
     ADB_ENV.pop("LD_LIBRARY_PATH", None)
