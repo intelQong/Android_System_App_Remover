@@ -481,7 +481,6 @@ load_profile_packages() {
             ;;
 
         transsion)
-            add_pkg "com.transsion.hilauncher" "HiOS / XOS Launcher Ads"
             add_pkg "com.transsion.palmpay" "PalmPay App"
             add_pkg "com.transsion.phoenix" "Phoenix Browser"
             add_pkg "com.transsion.carlcare" "Carlcare Service"
@@ -784,7 +783,7 @@ interactive_restore_tool() {
                 printf "  Restoring %-40s " "$pkg"
                 local res
                 res=$(adb -s "$DEVICE_SERIAL" shell pm install-existing "$pkg" 2>&1 | tr -d '\r\n')
-                if [[ "$res" == *"installed for user"* ]] || [[ "$res" == *"Success"* ]] || [[ "$res" == *"Package"* ]]; then
+                if [[ "$res" == *"installed for user"* ]] || [[ "$res" == *"Success"* ]]; then
                     echo -e "${C_GREEN}[✔ RESTORED]${C_RESET}"
                 else
                     echo -e "${C_RED}[✖ $res]${C_RESET}"
@@ -798,7 +797,7 @@ interactive_restore_tool() {
                     printf "  Restoring %-40s " "$target_pkg"
                     local res
                     res=$(adb -s "$DEVICE_SERIAL" shell pm install-existing "$target_pkg" 2>&1 | tr -d '\r\n')
-                    if [[ "$res" == *"installed for user"* ]] || [[ "$res" == *"Success"* ]] || [[ "$res" == *"Package"* ]]; then
+                    if [[ "$res" == *"installed for user"* ]] || [[ "$res" == *"Success"* ]]; then
                         echo -e "${C_GREEN}[✔ RESTORED]${C_RESET}"
                     else
                         echo -e "${C_RED}[✖ $res]${C_RESET}"

@@ -36,6 +36,26 @@ irm https://raw.githubusercontent.com/intelQong/Android_System_App_Remover/main/
 
 ---
 
+## 🪟 Desktop Window (GUI)
+
+Prefer clicking to typing? `remover_gui.py` offers the same tools in a window on Linux, macOS and Windows: pick apps from a list, search everything installed, restore removed apps, and connect over USB or Wi-Fi.
+
+```bash
+git clone https://github.com/intelQong/Android_System_App_Remover.git
+cd Android_System_App_Remover
+python3 remover_gui.py      # Windows: py remover_gui.py
+```
+
+It needs Python 3.8+ with Tk, and `remover.sh` in the same folder (the app lists are read from it).
+
+- **Windows**: install Python from [python.org](https://www.python.org/downloads/); Tk is included.
+- **Debian/Ubuntu**: `sudo apt install python3-tk` • **Fedora**: `sudo dnf install python3-tkinter` • **Arch**: `sudo pacman -S tk`
+- **macOS**: `brew install python-tk`
+
+The terminal versions, `remover.sh` and `remover.bat`, need no Python.
+
+---
+
 ## 📸 Preview
 
 ```text

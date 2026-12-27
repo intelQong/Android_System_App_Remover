@@ -303,7 +303,7 @@ if "%TARGET_PROFILE%"=="huawei" (
 
 if "%TARGET_PROFILE%"=="transsion" (
     for %%X in (
-        "com.transsion.hilauncher" "com.transsion.palmpay" "com.transsion.phoenix"
+        "com.transsion.palmpay" "com.transsion.phoenix"
         "com.transsion.carlcare" "com.transsion.videoplayer" "com.transsion.magicshow"
         "com.transsion.mol" "com.transsion.tecnospot" "com.transsion.infinix.xclub"
     ) do (
