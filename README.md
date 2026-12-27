@@ -19,7 +19,7 @@
 
 ## ⚡ 1-Line Quick Run (No Git Clone Required)
 
-Run the debloater instantly with a single command:
+Paste one command into a terminal and the app window opens. There is nothing else to install: it fetches the app and ADB for you.
 
 ### 🐧 Linux & 🍎 macOS
 ```bash
@@ -27,18 +27,43 @@ curl -fsSL https://raw.githubusercontent.com/intelQong/Android_System_App_Remove
 ```
 *(Or using `wget`: `wget -qO- https://raw.githubusercontent.com/intelQong/Android_System_App_Remover/main/remover.sh | bash`)*
 
----
-
 ### 🖥️ Windows (PowerShell)
 ```powershell
-irm https://raw.githubusercontent.com/intelQong/Android_System_App_Remover/main/remover.bat -OutFile remover.bat; .\remover.bat
+irm https://raw.githubusercontent.com/intelQong/Android_System_App_Remover/main/remover.bat -OutFile $env:TEMP\remover.bat; & $env:TEMP\remover.bat
+```
+
+On Linux ARM computers, install `adb` with your package manager first; Google has no download for them.
+
+### ⌨️ Prefer the terminal menu?
+
+Add `--cli`. It also starts by itself when no window can open, such as over SSH.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/intelQong/Android_System_App_Remover/main/remover.sh | bash -s -- --cli
+```
+```powershell
+irm https://raw.githubusercontent.com/intelQong/Android_System_App_Remover/main/remover.bat -OutFile $env:TEMP\remover.bat; & $env:TEMP\remover.bat --cli
 ```
 
 ---
 
-## 🪟 Desktop Window (GUI)
+## 🪟 Other Ways to Get the Window
 
-Prefer clicking to typing? `remover_gui.py` offers the same tools in a window on Linux, macOS and Windows: pick apps from a list, search everything installed, restore removed apps, and connect over USB or Wi-Fi.
+### Download the app
+
+Get the file for your computer from the [latest release](https://github.com/intelQong/Android_System_App_Remover/releases/latest):
+
+| Computer | File | How to open it |
+|---|---|---|
+| Windows 10/11 | `AndroidAppRemover-Windows.exe` | Double-click. If SmartScreen appears: **More info → Run anyway**. |
+| Mac (M1 or newer) | `AndroidAppRemover-macOS-AppleSilicon.zip` | Unzip and open. If macOS blocks it: **System Settings → Privacy & Security → Open Anyway**. |
+| Mac (Intel) | `AndroidAppRemover-macOS-Intel.zip` | Same as above. |
+| Linux (most PCs) | `AndroidAppRemover-Linux-x86_64.tar.gz` | Extract, then run `./AndroidAppRemover`. |
+| Linux (ARM) | `AndroidAppRemover-Linux-arm64.tar.gz` | Same as above. Install `adb` with your package manager first. |
+
+Windows and macOS show those warnings because the apps aren't signed with a paid developer certificate.
+
+### Or run it with Python
 
 ```bash
 git clone https://github.com/intelQong/Android_System_App_Remover.git
@@ -52,15 +77,13 @@ It needs Python 3.8+ with Tk, and `remover.sh` in the same folder (the app lists
 - **Debian/Ubuntu**: `sudo apt install python3-tk` • **Fedora**: `sudo dnf install python3-tkinter` • **Arch**: `sudo pacman -S tk`
 - **macOS**: `brew install python-tk`
 
-The terminal versions, `remover.sh` and `remover.bat`, need no Python.
-
 ---
 
 ## 📸 Preview
 
 ```text
 ================================================================================
-         📱  ANDROID SYSTEM APP REMOVER & DEBLOATER (v2.0)
+         📱  ANDROID SYSTEM APP REMOVER & DEBLOATER (v2.1)
                Safe • No Root Required • Fully Reversible
 ================================================================================
 ┌─[ CONNECTED DEVICE STATUS ]──────────────────────────────────────────────────┐
@@ -108,7 +131,7 @@ cd Android_System_App_Remover
 
 # 2. Make executable & run
 chmod +x remover.sh
-./remover.sh
+./remover.sh          # add --cli for the terminal menu
 ```
 
 ### 🖥️ For Windows
@@ -126,8 +149,8 @@ chmod +x remover.sh
 Nothing removed by this tool is permanently deleted from the phone. You can restore any app at any time:
 
 ### Method 1: Using the Interactive Launcher
-1. Open `./remover.sh` or `remover.bat`.
-2. Select **Option [4] Interactive App Restore Tool**.
+1. Open the window and choose **Restore removed apps**, or run `./remover.sh --cli` / `remover.bat --cli`.
+2. In the terminal menu, select the **Restore** option.
 3. Choose the package(s) you wish to restore.
 
 ### Method 2: Via Manual ADB Command

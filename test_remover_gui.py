@@ -9,6 +9,8 @@ assert "com.miui.analytics" not in profiles["generic"]
 assert len({p for apps in profiles.values() for p in apps}) == len(
     set(g.re.findall(r'add_pkg "([\w.]+)"', (g.HERE / "remover.sh").read_text(encoding="utf-8"))))
 
+assert f'set "VERSION={g.load_version()}"' in (g.HERE / "remover.bat").read_text(encoding="utf-8")
+
 for brand, want in {"Redmi Xiaomi": "xiaomi", "google Google": "google", "HONOR HONOR": "huawei",
                     "Infinix INFINIX": "transsion", "Nokia HMD": "generic"}.items():
     assert g.detect_profile(brand, brands) == want, brand
