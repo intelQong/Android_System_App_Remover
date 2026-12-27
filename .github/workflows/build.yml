@@ -110,11 +110,12 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
-      - run: gh release create "v${{ needs.version.outputs.number }}" dist/* --target "$GITHUB_SHA" --generate-notes
+      - run: gh release create "v${{ needs.version.outputs.number }}" dist/* --target "$GITHUB_SHA" --title "v${{ needs.version.outputs.number }}" --notes-file .github/release-notes.md --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
