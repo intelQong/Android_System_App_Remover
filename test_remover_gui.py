@@ -35,4 +35,19 @@ except RuntimeError:
     pass
 else:
     raise AssertionError("a failed scan must not look like an empty phone")
+
+# adb must never be picked up from the current folder
+import os, tempfile
+with tempfile.TemporaryDirectory() as tmp:
+    adb = os.path.join(os.path.realpath(tmp), "adb.exe" if g.WINDOWS else "adb")
+    open(adb, "w").close()
+    os.chmod(adb, 0o755)
+    start = os.getcwd()
+    os.chdir(tmp)
+    g.TOOLS = g.Path(tmp, "none")
+    g.ADB_DIRS = ["", "."]
+    assert g.find_adb() is None
+    g.ADB_DIRS = ["", os.path.dirname(adb)]
+    assert g.find_adb() == adb
+    os.chdir(start)
 print("ok")

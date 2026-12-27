@@ -28,12 +28,8 @@ FROZEN = getattr(sys, "frozen", False)  # running as the packaged app (see .gith
 # The packaged app unpacks to a temporary folder, so its ADB download has to live elsewhere.
 TOOLS = Path.home() / ".android-app-remover" if FROZEN else HERE
 # Apps opened from Finder don't get the shell's PATH, so look where Homebrew puts adb too.
-# Empty entries mean "current folder", so drop them: never run an adb that happens to lie there.
-ADB_PATH = os.pathsep.join(
-    [p for p in os.environ.get("PATH", os.defpath).split(os.pathsep) if p]
-    + (["/opt/homebrew/bin", "/usr/local/bin"] if sys.platform == "darwin" else []))
-if WINDOWS:  # Windows searches the current folder first unless this is set
-    os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
+ADB_DIRS = os.environ.get("PATH", os.defpath).split(os.pathsep) + (
+    ["/opt/homebrew/bin", "/usr/local/bin"] if sys.platform == "darwin" else [])
 ADB_ENV = dict(os.environ)
 if FROZEN and sys.platform == "linux":  # don't make the system's adb load our bundled libraries
     ADB_ENV.pop("LD_LIBRARY_PATH", None)
@@ -99,8 +95,14 @@ def detect_profile(brand, brands):
 # ---------------------------------------------------------------- adb
 
 def find_adb():
-    local = TOOLS / "platform-tools" / ("adb.exe" if WINDOWS else "adb")
-    return shutil.which("adb", path=ADB_PATH) or (str(local) if local.exists() else None)
+    # Not shutil.which: on Windows it can pick an adb lying in the current folder. Skipping
+    # relative and empty PATH entries avoids the same problem everywhere.
+    name = "adb.exe" if WINDOWS else "adb"
+    for folder in [*ADB_DIRS, str(TOOLS / "platform-tools")]:
+        path = os.path.join(folder, name)
+        if os.path.isabs(folder) and os.path.isfile(path) and os.access(path, os.X_OK):
+            return path
+    return None
 
 
 def ssl_context():
